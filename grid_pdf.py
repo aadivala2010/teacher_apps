@@ -8,8 +8,8 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageSequence
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".tif", ".tiff"}
 PAGE_SIZE = (2550, 3300)
-MARGIN = 120
-GAP = 80
+MARGIN = 75
+GAP = 30
 BACKGROUND = "white"
 MAX_UPLOAD_BYTES = 1_048_576
 MAX_DIMENSION = 1920
@@ -24,11 +24,11 @@ GRID_MARGIN = 63  # ~8mm
 GRID_BORDER = 2
 
 TWO_PER_PAGE_MARGIN = 60
-TWO_PER_PAGE_GAP = 9  # ~3 CSS px (96dpi) scaled to this canvas's 300dpi
-CAPTION_HEIGHT = 150
-CAPTION_FONT_SIZE = 46
-CAPTION_MIN_FONT_SIZE = 26
-CAPTION_LINE_GAP = 8
+TWO_PER_PAGE_GAP = 24
+CAPTION_HEIGHT = 108
+CAPTION_FONT_SIZE = 44
+CAPTION_MIN_FONT_SIZE = 24
+CAPTION_LINE_GAP = 6
 CAPTION_MAX_LENGTH = 160
 CAPTION_FONT_PATH = Path(__file__).resolve().parent / "assets" / "fonts" / "twcenmt.ttf"
 
@@ -150,9 +150,12 @@ def _draw_caption(
     for size in range(CAPTION_FONT_SIZE, CAPTION_MIN_FONT_SIZE - 1, -2):
         candidate_font = _caption_font(size)
         candidate_lines = _wrap_caption(draw, text, candidate_font, max_width)
+        candidate_boxes = [draw.textbbox((0, 0), line, font=candidate_font) for line in candidate_lines]
+        candidate_height = sum(box[3] - box[1] for box in candidate_boxes)
+        candidate_height += CAPTION_LINE_GAP * max(0, len(candidate_lines) - 1)
         if len(candidate_lines) <= 2 and all(
             _text_width(draw, line, candidate_font) <= max_width for line in candidate_lines
-        ):
+        ) and candidate_height <= height - 12:
             font = candidate_font
             lines = candidate_lines
             break

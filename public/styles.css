@@ -458,8 +458,8 @@ textarea:focus-visible,
   display: grid;
   width: min(100%, 720px);
   aspect-ratio: 8.5 / 11;
-  padding: 3.75%;
-  gap: 2.5%;
+  padding: 3%;
+  gap: 1.25%;
   overflow: hidden;
   background: #ffffff;
   box-shadow: 0 8px 28px rgba(23, 26, 33, 0.14);
@@ -1380,7 +1380,7 @@ select.primary-button option {
   }
 
   .grid-preview-page {
-    gap: 2%;
+    gap: 1.25%;
     padding: 3%;
   }
 
