@@ -578,13 +578,19 @@ class TeacherToolsHandler(SimpleHTTPRequestHandler):
     def handle_grid_pdf(self) -> None:
         fields, files = self.parse_multipart_body(max_bytes=MAX_UPLOAD_BYTES)
         image_files = [value for key, value in files.items() if key.startswith("images")]
-        for f in image_files:
+        captions_enabled = fields.get("captionsEnabled") == "true"
+        for index, f in enumerate(image_files):
             f["content"] = grid_pdf.compress_image_bytes(f.get("content") or b"")
+            f["caption"] = fields.get(f"caption::{index}", "")[: grid_pdf.CAPTION_MAX_LENGTH]
         if fields.get("layout") == "two-per-page":
-            result = grid_pdf.build_two_per_page_pdf(image_files, fields.get("orientation") == "stack")
+            result = grid_pdf.build_two_per_page_pdf(
+                image_files,
+                fields.get("orientation") == "stack",
+                captions_enabled,
+            )
             filename = "2-per-page.pdf"
         else:
-            result = grid_pdf.build_grid_pdf(image_files)
+            result = grid_pdf.build_grid_pdf(image_files, captions_enabled)
             filename = "2x2.pdf"
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "application/pdf")

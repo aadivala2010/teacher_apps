@@ -31,6 +31,11 @@ var gridGenerateButton = document.querySelector("#gridGenerateButton");
 var gridClearButton = document.querySelector("#gridClearButton");
 var gridStatus = document.querySelector("#gridStatus");
 var gridOrientationField = document.querySelector("#gridOrientationField");
+var gridCaptionToggle = document.querySelector("#gridCaptionToggle");
+var gridCaptionPreview = document.querySelector("#gridCaptionPreview");
+var gridPreviewPages = document.querySelector("#gridPreviewPages");
+var gridCaptionValues = Object.create(null);
+var gridPreviewUrls = [];
 var gridPrintCellsContainer = document.querySelector("#gridPrintCells");
 var gridPrintGenerateButton = document.querySelector("#gridPrintGenerateButton");
 var gridPrintClearButton = document.querySelector("#gridPrintClearButton");
@@ -1893,21 +1898,116 @@ function selectedGridOrientation() {
   return checked ? checked.value : "side";
 }
 
+function selectedGridImageEntries() {
+  var folderFiles = Array.prototype.slice.call((gridImageInput && gridImageInput.files) || []);
+  var individualFiles = Array.prototype.slice.call((gridImageFilesInput && gridImageFilesInput.files) || []);
+  var occurrences = Object.create(null);
+  return folderFiles.concat(individualFiles).filter(isSupportedGridImage).sort(function (a, b) {
+    var aName = a.webkitRelativePath || a.name || "";
+    var bName = b.webkitRelativePath || b.name || "";
+    return aName.localeCompare(bName, undefined, { numeric: true, sensitivity: "base" });
+  }).map(function (file) {
+    var baseKey = [file.webkitRelativePath || file.name || "image", file.size || 0, file.lastModified || 0].join("::");
+    occurrences[baseKey] = (occurrences[baseKey] || 0) + 1;
+    return {
+      file: file,
+      captionKey: baseKey + "::" + occurrences[baseKey],
+    };
+  });
+}
+
+function clearGridPreviewUrls() {
+  gridPreviewUrls.forEach(function (url) {
+    URL.revokeObjectURL(url);
+  });
+  gridPreviewUrls = [];
+}
+
+function renderGridCaptionPreview() {
+  var captionsEnabled = !!(gridCaptionToggle && gridCaptionToggle.checked);
+  var entries;
+  var layout;
+  var orientation;
+  var imagesPerPage;
+  var page;
+  var item;
+  var image;
+  var field;
+  var label;
+  var input;
+  var empty;
+  var start;
+  var index;
+
+  if (!gridCaptionPreview || !gridPreviewPages) {
+    return;
+  }
+  gridCaptionPreview.hidden = !captionsEnabled;
+  clearGridPreviewUrls();
+  gridPreviewPages.innerHTML = "";
+  if (!captionsEnabled) {
+    return;
+  }
+
+  entries = selectedGridImageEntries();
+  if (!entries.length) {
+    empty = document.createElement("p");
+    empty.className = "grid-preview-empty";
+    empty.textContent = "Select an image folder or individual images to add captions.";
+    gridPreviewPages.appendChild(empty);
+    return;
+  }
+
+  layout = selectedGridLayout();
+  orientation = selectedGridOrientation();
+  imagesPerPage = layout === "two-per-page" ? 2 : 4;
+  for (start = 0; start < entries.length; start += imagesPerPage) {
+    page = document.createElement("div");
+    page.className = "grid-preview-page " + (layout === "grid" ? "layout-grid" : "layout-two-" + orientation);
+    page.setAttribute("aria-label", "Preview page " + (Math.floor(start / imagesPerPage) + 1));
+    for (index = start; index < Math.min(start + imagesPerPage, entries.length); index += 1) {
+      item = document.createElement("figure");
+      item.className = "grid-preview-item";
+
+      image = document.createElement("img");
+      image.src = URL.createObjectURL(entries[index].file);
+      gridPreviewUrls.push(image.src);
+      image.alt = entries[index].file.name || "Selected image " + (index + 1);
+      image.loading = "lazy";
+      item.appendChild(image);
+
+      field = document.createElement("label");
+      field.className = "grid-preview-caption-field";
+      label = document.createElement("span");
+      label.textContent = "Caption for image " + (index + 1);
+      field.appendChild(label);
+
+      input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 160;
+      input.placeholder = "Type a caption";
+      input.value = gridCaptionValues[entries[index].captionKey] || "";
+      input.dataset.captionKey = entries[index].captionKey;
+      field.appendChild(input);
+      item.appendChild(field);
+      page.appendChild(item);
+    }
+    gridPreviewPages.appendChild(page);
+  }
+}
+
 function updateGridOrientationVisibility() {
   if (gridOrientationField) {
     gridOrientationField.hidden = selectedGridLayout() !== "two-per-page";
   }
+  renderGridCaptionPreview();
 }
 
 async function handleGridGenerate() {
-  var folderFiles = Array.prototype.slice.call((gridImageInput && gridImageInput.files) || []);
-  var individualFiles = Array.prototype.slice.call((gridImageFilesInput && gridImageFilesInput.files) || []);
-  var files = folderFiles.concat(individualFiles);
-  var imageFiles = files.filter(isSupportedGridImage).sort(function (a, b) {
-    var aName = a.webkitRelativePath || a.name || "";
-    var bName = b.webkitRelativePath || b.name || "";
-    return aName.localeCompare(bName, undefined, { numeric: true, sensitivity: "base" });
-  });
+  var entries = selectedGridImageEntries();
+  var imageFiles = entries.map(function (entry) { return entry.file; });
+  var captionsEnabled = !!(gridCaptionToggle && gridCaptionToggle.checked);
+  var captions = entries.map(function (entry) { return gridCaptionValues[entry.captionKey] || ""; });
   var layout = selectedGridLayout();
   var orientation = selectedGridOrientation();
   var baseName = layout === "two-per-page" ? "2-per-page" : "2x2";
@@ -1916,6 +2016,7 @@ async function handleGridGenerate() {
   var response;
   var blob;
   var i;
+  var captionOffset = 0;
 
   if (!imageFiles.length) {
     setGridStatus("Select a folder with supported image files first.", "error");
@@ -1938,8 +2039,12 @@ async function handleGridGenerate() {
       formData = new FormData();
       formData.append("layout", layout);
       formData.append("orientation", orientation);
+      formData.append("captionsEnabled", captionsEnabled ? "true" : "false");
       batches[i].forEach(function (file, index) {
         formData.append("images::" + index, file, file.webkitRelativePath || file.name);
+        if (captionsEnabled) {
+          formData.append("caption::" + index, captions[captionOffset + index]);
+        }
       });
       response = await fetch(apiRoutes.gridPdf, {
         method: "POST",
@@ -1950,6 +2055,7 @@ async function handleGridGenerate() {
       }
       blob = await response.blob();
       downloadBlob(blob, batches.length > 1 ? baseName + "-part-" + (i + 1) + ".pdf" : baseName + ".pdf");
+      captionOffset += batches[i].length;
     }
     setGridStatus(
       (batches.length > 1
@@ -1972,6 +2078,8 @@ function handleGridClear() {
   if (gridImageFilesInput) {
     gridImageFilesInput.value = "";
   }
+  gridCaptionValues = Object.create(null);
+  renderGridCaptionPreview();
   setGridStatus("Choose a folder or individual images, pick a layout, then generate the PDF.");
 }
 
@@ -2964,8 +3072,27 @@ function initializePlanner() {
   if (gridGenerateButton) {
     gridGenerateButton.addEventListener("click", handleGridGenerate);
   }
+  if (gridImageInput) {
+    gridImageInput.addEventListener("change", renderGridCaptionPreview);
+  }
+  if (gridImageFilesInput) {
+    gridImageFilesInput.addEventListener("change", renderGridCaptionPreview);
+  }
+  if (gridCaptionToggle) {
+    gridCaptionToggle.addEventListener("change", renderGridCaptionPreview);
+  }
+  if (gridPreviewPages) {
+    gridPreviewPages.addEventListener("input", function (event) {
+      if (event.target && event.target.dataset && event.target.dataset.captionKey) {
+        gridCaptionValues[event.target.dataset.captionKey] = event.target.value;
+      }
+    });
+  }
   document.querySelectorAll('input[name="gridLayout"]').forEach(function (radio) {
     radio.addEventListener("change", updateGridOrientationVisibility);
+  });
+  document.querySelectorAll('input[name="gridOrientation"]').forEach(function (radio) {
+    radio.addEventListener("change", renderGridCaptionPreview);
   });
   updateGridOrientationVisibility();
 

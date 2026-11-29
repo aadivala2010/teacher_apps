@@ -235,7 +235,7 @@
                 <p class="eyebrow">Image Grid PDF</p>
                 <h1>Turn an image folder into a clean grid PDF</h1>
                 <p class="hero-text">
-                  Select a folder, choose a layout, and get an image-only PDF with no headers, footers, or extra text.
+                  Select a folder, choose a layout, and optionally add a caption beneath each image.
                 </p>
               </div>
             </header>
@@ -246,7 +246,7 @@
                 <h2 id="gridToolHeading">Image Folder to Grid PDF</h2>
                 <p>
                   Select an image folder and generate a clean PDF laid out in your chosen layout.
-                  The PDF contains only images, with no page numbers or added text.
+                  Turn on captions when you want text printed beneath each image.
                 </p>
               </div>
               <div class="grid-tool-controls">
@@ -284,12 +284,33 @@
                     <label><input type="radio" name="gridOrientation" value="stack" /> Up and down</label>
                   </div>
                 </div>
+                <label class="caption-toggle" for="gridCaptionToggle">
+                  <span class="caption-toggle-copy">
+                    <strong>Caption</strong>
+                    <small>Add editable text beneath every image.</small>
+                  </span>
+                  <span class="toggle-switch">
+                    <input id="gridCaptionToggle" type="checkbox" aria-controls="gridCaptionPreview" />
+                    <span class="toggle-switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
                 <div class="action-row">
                   <button id="gridGenerateButton" class="primary-button accent" type="button">Generate PDF</button>
                   <button id="gridClearButton" class="secondary-button" type="button">Clear Images</button>
                 </div>
                 <p id="gridStatus" class="status-text" role="status" aria-live="polite">Choose a folder or individual images, pick a layout, then generate the PDF.</p>
               </div>
+            </section>
+
+            <section id="gridCaptionPreview" class="grid-caption-preview" aria-labelledby="gridCaptionPreviewHeading" hidden>
+              <div class="grid-caption-preview-heading">
+                <div>
+                  <p class="eyebrow">Document preview</p>
+                  <h2 id="gridCaptionPreviewHeading">Add captions</h2>
+                </div>
+                <p>Enter the text to print beneath each image. Captions never cover the image.</p>
+              </div>
+              <div id="gridPreviewPages" class="grid-preview-pages"></div>
             </section>
           </div>
         </section>
