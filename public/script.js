@@ -1935,6 +1935,7 @@ function renderGridCaptionPreview() {
   var field;
   var label;
   var input;
+  var captionInputId;
   var empty;
   var start;
   var index;
@@ -1976,14 +1977,18 @@ function renderGridCaptionPreview() {
       image.loading = "lazy";
       item.appendChild(image);
 
-      field = document.createElement("label");
+      field = document.createElement("div");
       field.className = "grid-preview-caption-field";
-      label = document.createElement("span");
+      label = document.createElement("label");
+      captionInputId = "gridCaptionInput-" + index;
+      label.htmlFor = captionInputId;
       label.textContent = "Caption for image " + (index + 1);
       field.appendChild(label);
 
       input = document.createElement("input");
+      input.id = captionInputId;
       input.type = "text";
+      input.inputMode = "text";
       input.maxLength = 160;
       input.placeholder = "Type a caption";
       input.value = gridCaptionValues[entries[index].captionKey] || "";
@@ -3082,6 +3087,13 @@ function initializePlanner() {
     gridCaptionToggle.addEventListener("change", renderGridCaptionPreview);
   }
   if (gridPreviewPages) {
+    gridPreviewPages.addEventListener("touchend", function (event) {
+      var field = event.target && event.target.closest && event.target.closest(".grid-preview-caption-field");
+      var input = field && field.querySelector("input");
+      if (input && document.activeElement !== input) {
+        input.focus();
+      }
+    }, { passive: true });
     gridPreviewPages.addEventListener("input", function (event) {
       if (event.target && event.target.dataset && event.target.dataset.captionKey) {
         gridCaptionValues[event.target.dataset.captionKey] = event.target.value;

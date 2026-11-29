@@ -490,17 +490,21 @@ textarea:focus-visible,
 .grid-preview-item img {
   width: 100%;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   object-fit: contain;
   overflow: hidden;
+  pointer-events: none;
 }
 
 .grid-preview-caption-field {
+  position: relative;
+  z-index: 1;
   display: grid;
   gap: 4px;
 }
 
-.grid-preview-caption-field span {
+.grid-preview-caption-field label {
   color: #5b6472;
   font-size: 0.72rem;
   font-weight: 600;
@@ -509,12 +513,13 @@ textarea:focus-visible,
 .grid-preview-caption-field input {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
+  min-height: 44px;
   padding: 8px 10px;
   border: 1px solid #b8bdc7;
   border-radius: 7px;
   background: #ffffff;
   color: #171a21;
+  font-size: 16px;
 }
 
 .grid-preview-caption-field input:focus {
@@ -1383,13 +1388,13 @@ select.primary-button option {
     gap: 5px;
   }
 
-  .grid-preview-caption-field span {
+  .grid-preview-caption-field label {
     font-size: 0.66rem;
   }
 
   .grid-preview-caption-field input {
-    min-height: 34px;
-    padding: 6px 7px;
-    font-size: 0.78rem;
+    min-height: 44px;
+    padding: 8px 7px;
+    font-size: 16px;
   }
 }
