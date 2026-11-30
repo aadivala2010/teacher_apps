@@ -67,6 +67,8 @@ var apiRoutes = {
   syncList: "/api/sync-list",
   syncDelete: "/api/sync-delete",
   syncAttachmentUpload: "/api/sync-upload-attachment",
+  aiAssistant: "/api/ai-assistant",
+  curriculumExtract: "/api/curriculum-extract",
 };
 var savedPlansCache = [];
 var plannerDatabaseName = "teacherPlannerDb";
@@ -3044,9 +3046,721 @@ function initializeActivityDescriptor() {
   }
 }
 
+var openPlannerAssistantButton = document.querySelector("#openPlannerAssistantButton");
+var openActivityAssistantButton = document.querySelector("#openActivityAssistantButton");
+var aiAssistantModal = document.querySelector("#aiAssistantModal");
+var closeAiAssistantModalButton = document.querySelector("#closeAiAssistantModalButton");
+var aiActionSelect = document.querySelector("#aiActionSelect");
+var aiActionHelp = document.querySelector("#aiActionHelp");
+var aiThemeInput = document.querySelector("#aiThemeInput");
+var aiConstraintsInput = document.querySelector("#aiConstraintsInput");
+var aiPlannerFieldSelect = document.querySelector("#aiPlannerFieldSelect");
+var aiActivityDaySelect = document.querySelector("#aiActivityDaySelect");
+var aiActivityNotesInput = document.querySelector("#aiActivityNotesInput");
+var aiWritingKindSelect = document.querySelector("#aiWritingKindSelect");
+var aiWritingTopicInput = document.querySelector("#aiWritingTopicInput");
+var aiWritingAudienceInput = document.querySelector("#aiWritingAudienceInput");
+var aiWritingFactsInput = document.querySelector("#aiWritingFactsInput");
+var aiPlanSelection = document.querySelector("#aiPlanSelection");
+var aiCurriculumFileInput = document.querySelector("#aiCurriculumFileInput");
+var aiCurriculumNameInput = document.querySelector("#aiCurriculumNameInput");
+var aiCurriculumTextInput = document.querySelector("#aiCurriculumTextInput");
+var addAiCurriculumTextButton = document.querySelector("#addAiCurriculumTextButton");
+var aiCurriculumSources = document.querySelector("#aiCurriculumSources");
+var aiAssistantStatus = document.querySelector("#aiAssistantStatus");
+var aiResultField = document.querySelector("#aiResultField");
+var aiResultOutput = document.querySelector("#aiResultOutput");
+var copyAiResultButton = document.querySelector("#copyAiResultButton");
+var insertAiResultButton = document.querySelector("#insertAiResultButton");
+var runAiAssistantButton = document.querySelector("#runAiAssistantButton");
+var aiLastResult = null;
+var aiCurriculumDocuments = [];
+var aiPlansForSelection = [];
+var aiAssistantReturnFocus = null;
+var aiPlannerFields = [];
+var aiActionDescriptions = {
+  "planner-week": "Create a complete, classroom-ready weekly plan for the theme and constraints you enter.",
+  "planner-field": "Create or improve one selected classroom activity in the current weekly plan.",
+  "adapt-week": "Use selected weeks as a starting point while changing activities, materials, and books for a new theme or need.",
+  "activity-descriptor": "Turn the selected day of the current weekly plan into Activity Descriptor fields.",
+  "writing-draft": "Draft teacher-editable classroom writing from only the facts you provide.",
+  "materials-list": "Create a practical materials list based on selected saved weeks.",
+  "coverage-compare": "Compare what is planned across selected saved weeks; this never claims student performance.",
+  "period-summary": "Create a teacher-reviewable summary of selected saved weeks.",
+  "repeat-check": "Find exact repeated activity text and book titles across selected saved weeks.",
+  "curriculum-match": "Match the current plan to teacher-selected curriculum excerpts only; source locations are kept with each match.",
+};
+
+function initializeAiPlannerFields() {
+  var i;
+  var groups = [
+    { key: "circle_time", label: "Circle Time" },
+    { key: "small_group_1", label: "Small Group Learning Experience 1" },
+    { key: "small_group_2", label: "Small Group Learning Experience 2" },
+  ];
+
+  aiPlannerFields = [];
+  for (i = 0; i < dayKeys.length; i += 1) {
+    groups.forEach(function (group) {
+      aiPlannerFields.push({
+        key: group.key + "." + dayKeys[i],
+        label: dayLabels[i] + " " + group.label,
+      });
+    });
+  }
+  aiPlannerFields.push({ key: "outdoor_learning", label: "Outdoor Learning Experience" });
+  centerConfig.forEach(function (center) {
+    aiPlannerFields.push({ key: "centers." + center.key, label: center.label });
+  });
+
+  if (aiPlannerFieldSelect) {
+    aiPlannerFieldSelect.innerHTML = "";
+    aiPlannerFields.forEach(function (field) {
+      aiPlannerFieldSelect.appendChild(option(field.label, field.key));
+    });
+  }
+}
+
+function currentAiAction() {
+  return aiActionSelect ? aiActionSelect.value : "planner-week";
+}
+
+function aiActionNeedsPlans(action) {
+  return ["adapt-week", "materials-list", "coverage-compare", "period-summary", "repeat-check", "curriculum-match"].indexOf(action) !== -1;
+}
+
+function aiActionCanInsert(action) {
+  return ["planner-week", "adapt-week", "planner-field", "activity-descriptor"].indexOf(action) !== -1;
+}
+
+function setAiAssistantStatus(message, kind) {
+  if (!aiAssistantStatus) {
+    return;
+  }
+  aiAssistantStatus.textContent = message || "";
+  aiAssistantStatus.className = "status-text" + (kind ? " " + kind : "");
+}
+
+function updateAiActionForm() {
+  var action = currentAiAction();
+  var options = document.querySelectorAll(".ai-option[data-ai-actions]");
+  var i;
+  var actions;
+
+  for (i = 0; i < options.length; i += 1) {
+    actions = options[i].getAttribute("data-ai-actions").split(" ");
+    options[i].hidden = actions.indexOf(action) === -1;
+  }
+  if (aiActionHelp) {
+    aiActionHelp.textContent = aiActionDescriptions[action] || "";
+  }
+  if (runAiAssistantButton) {
+    runAiAssistantButton.textContent = action === "repeat-check" ? "Check Selected Plans" : "Create Draft";
+  }
+}
+
+function aiPlanSelectionKey(plan, index) {
+  if (index === 0) {
+    return "current";
+  }
+  return plannerStorageKey(plan.year, plan.month, plan.weekNumber);
+}
+
+function renderAiPlanSelection() {
+  var selected = {};
+  var inputs;
+  var currentPlan;
+  var plans;
+  var i;
+
+  if (!aiPlanSelection) {
+    return;
+  }
+  inputs = aiPlanSelection.querySelectorAll("input[data-ai-plan-key]:checked");
+  for (i = 0; i < inputs.length; i += 1) {
+    selected[inputs[i].dataset.aiPlanKey] = true;
+  }
+
+  currentPlan = plannerPayload();
+  plans = [currentPlan].concat(savedPlansCache || []);
+  aiPlansForSelection = plans;
+  aiPlanSelection.innerHTML = "";
+
+  plans.forEach(function (plan, index) {
+    var key = aiPlanSelectionKey(plan, index);
+    var row = document.createElement("label");
+    var checkbox = document.createElement("input");
+    var copy = document.createElement("span");
+    var title = document.createElement("strong");
+    var detail = document.createElement("small");
+
+    row.className = "ai-selection-row";
+    checkbox.type = "checkbox";
+    checkbox.dataset.aiPlanIndex = String(index);
+    checkbox.dataset.aiPlanKey = key;
+    checkbox.checked = Object.prototype.hasOwnProperty.call(selected, key) ? !!selected[key] : index === 0;
+    title.textContent = index === 0 ? "Current week" : databasePlanLabel(plan) + (plan.theme ? " — " + plan.theme : "");
+    detail.textContent = index === 0 ? "Uses the fields currently on screen; it does not save them." : databasePlanDetail(plan) || "Saved week";
+    copy.appendChild(title);
+    copy.appendChild(detail);
+    row.appendChild(checkbox);
+    row.appendChild(copy);
+    aiPlanSelection.appendChild(row);
+  });
+}
+
+function selectedAiPlans() {
+  var selected = [];
+  var inputs = aiPlanSelection ? aiPlanSelection.querySelectorAll("input[data-ai-plan-index]:checked") : [];
+  var i;
+  var index;
+
+  for (i = 0; i < inputs.length; i += 1) {
+    index = Number(inputs[i].dataset.aiPlanIndex);
+    if (aiPlansForSelection[index]) {
+      selected.push(aiPlansForSelection[index]);
+    }
+  }
+  if (!selected.length) {
+    throw new Error("Select at least one week to use.");
+  }
+  if (selected.length > 8) {
+    throw new Error("Select no more than eight weeks at a time.");
+  }
+  return selected;
+}
+
+function aiCurrentFieldText(fieldKey) {
+  var field = document.querySelector('[data-field="' + fieldKey + '"][data-kind="text"]');
+  return field ? field.value.trim() : "";
+}
+
+function aiPlanContext(plans) {
+  var chunks = [];
+  plans.forEach(function (plan) {
+    var lines = [databasePlanLabel(plan), "Theme: " + (plan.theme || "(none)"), "Books: " + (plan.books || "(none)")];
+    var activityGroups = plan.activities || {};
+    var field;
+    var parts;
+    var activity;
+    aiPlannerFields.forEach(function (item) {
+      if (item.key === "outdoor_learning") {
+        activity = plan.outdoorLearning || "";
+      } else {
+        parts = item.key.split(".");
+        field = activityGroups[parts[0]] && activityGroups[parts[0]][parts[1]];
+        activity = field && field.text ? field.text : "";
+      }
+      if (activity) {
+        lines.push(item.label + ": " + activity);
+      }
+    });
+    chunks.push(lines.join("\n"));
+  });
+  return chunks.join("\n\n").slice(0, 4000);
+}
+
+function selectedAiCurriculumExcerpts() {
+  var excerpts = [];
+  var inputs = aiCurriculumSources ? aiCurriculumSources.querySelectorAll("input[data-ai-document-index]:checked") : [];
+  var i;
+  var totalLength = 0;
+  var documentIndex;
+  var blockIndex;
+  var documentItem;
+  var block;
+
+  for (i = 0; i < inputs.length; i += 1) {
+    documentIndex = Number(inputs[i].dataset.aiDocumentIndex);
+    blockIndex = Number(inputs[i].dataset.aiBlockIndex);
+    documentItem = aiCurriculumDocuments[documentIndex];
+    block = documentItem && documentItem.blocks && documentItem.blocks[blockIndex];
+    if (documentItem && block) {
+      excerpts.push({ documentName: documentItem.name, locator: block.locator, text: block.text });
+      totalLength += String(block.text || "").length;
+    }
+  }
+  if (!excerpts.length) {
+    throw new Error("Select at least one curriculum excerpt to match.");
+  }
+  if (excerpts.length > 12) {
+    throw new Error("Select no more than 12 curriculum excerpts at a time.");
+  }
+  if (totalLength > 20000) {
+    throw new Error("The selected curriculum excerpts are too long. Select fewer or shorter excerpts.");
+  }
+  return excerpts;
+}
+
+function renderAiCurriculumSources() {
+  if (!aiCurriculumSources) {
+    return;
+  }
+  aiCurriculumSources.innerHTML = "";
+  if (!aiCurriculumDocuments.length) {
+    aiCurriculumSources.textContent = "No curriculum sources added yet.";
+    return;
+  }
+  aiCurriculumDocuments.forEach(function (documentItem, documentIndex) {
+    documentItem.blocks.forEach(function (block, blockIndex) {
+      var row = document.createElement("label");
+      var checkbox = document.createElement("input");
+      var copy = document.createElement("span");
+      var title = document.createElement("strong");
+      var detail = document.createElement("small");
+      row.className = "ai-selection-row";
+      checkbox.type = "checkbox";
+      checkbox.dataset.aiDocumentIndex = String(documentIndex);
+      checkbox.dataset.aiBlockIndex = String(blockIndex);
+      title.textContent = documentItem.name + " — " + block.locator;
+      detail.textContent = String(block.text || "").replace(/\s+/g, " ").slice(0, 180);
+      copy.appendChild(title);
+      copy.appendChild(detail);
+      row.appendChild(checkbox);
+      row.appendChild(copy);
+      aiCurriculumSources.appendChild(row);
+    });
+  });
+}
+
+function addPastedAiCurriculum() {
+  var name = aiCurriculumNameInput ? aiCurriculumNameInput.value.trim() : "";
+  var text = aiCurriculumTextInput ? aiCurriculumTextInput.value.trim() : "";
+  var blocks = [];
+  var index;
+
+  if (!name) {
+    throw new Error("Enter a document name for the pasted curriculum text.");
+  }
+  if (!text) {
+    throw new Error("Paste curriculum text before adding it.");
+  }
+  for (index = 0; index < text.length; index += 4000) {
+    blocks.push({ locator: "Pasted excerpt " + String(blocks.length + 1), text: text.slice(index, index + 4000) });
+  }
+  aiCurriculumDocuments.push({ name: name, kind: "pasted", blocks: blocks });
+  aiCurriculumNameInput.value = "";
+  aiCurriculumTextInput.value = "";
+  renderAiCurriculumSources();
+  setAiAssistantStatus("Pasted curriculum text added. Select the excerpts to match.", "success");
+}
+
+async function uploadAiCurriculumFile() {
+  var file = aiCurriculumFileInput && aiCurriculumFileInput.files ? aiCurriculumFileInput.files[0] : null;
+  var formData;
+  var response;
+  var data;
+  var extension;
+
+  if (!file) {
+    return;
+  }
+  extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+  if ([".pdf", ".docx"].indexOf(extension) === -1) {
+    aiCurriculumFileInput.value = "";
+    setAiAssistantStatus("Choose a text-based PDF or DOCX curriculum file.", "error");
+    return;
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    aiCurriculumFileInput.value = "";
+    setAiAssistantStatus("Choose a PDF or DOCX file smaller than 4 MB.", "error");
+    return;
+  }
+  formData = new FormData();
+  formData.append("file", file, file.name);
+  aiCurriculumFileInput.disabled = true;
+  setAiAssistantStatus("Reading curriculum document...");
+  try {
+    response = await fetch(apiRoutes.curriculumExtract, {
+      method: "POST",
+      headers: aiAuthHeaders(),
+      body: formData,
+    });
+    data = await aiResponseJson(response);
+    if (!response.ok || !data.document) {
+      throw new Error(data.error || "Could not read that curriculum document.");
+    }
+    aiCurriculumDocuments.push(data.document);
+    renderAiCurriculumSources();
+    setAiAssistantStatus(
+      data.document.name + " was added with " + data.document.blocks.length + " excerpt(s). Select the ones you want to match.",
+      "success"
+    );
+  } catch (error) {
+    setAiAssistantStatus(error.message || "Could not read that curriculum document.", "error");
+  } finally {
+    aiCurriculumFileInput.value = "";
+    aiCurriculumFileInput.disabled = false;
+  }
+}
+
+function aiAuthHeaders() {
+  return authToken ? { Authorization: "Bearer " + authToken } : {};
+}
+
+async function aiResponseJson(response) {
+  try {
+    return await response.json();
+  } catch (error) {
+    return {};
+  }
+}
+
+function buildAiRequest(action) {
+  var plans;
+  var theme;
+  if (action === "planner-week") {
+    theme = aiThemeInput.value.trim();
+    if (!theme) {
+      throw new Error("Enter a theme before creating a weekly plan.");
+    }
+    return { action: action, theme: theme, constraints: aiConstraintsInput.value.trim() };
+  }
+  if (action === "planner-field") {
+    theme = aiThemeInput.value.trim();
+    if (!theme) {
+      throw new Error("Enter a theme before creating a classroom activity.");
+    }
+    return {
+      action: action,
+      fieldKey: aiPlannerFieldSelect.value,
+      theme: theme,
+      constraints: aiConstraintsInput.value.trim(),
+      currentText: aiCurrentFieldText(aiPlannerFieldSelect.value),
+    };
+  }
+  if (action === "adapt-week") {
+    theme = aiThemeInput.value.trim();
+    if (!theme) {
+      throw new Error("Enter the new theme before adapting selected weeks.");
+    }
+    return { action: action, theme: theme, constraints: aiConstraintsInput.value.trim(), plans: selectedAiPlans() };
+  }
+  if (action === "activity-descriptor") {
+    return {
+      action: action,
+      plan: plannerPayload(),
+      day: aiActivityDaySelect.value,
+      notes: aiActivityNotesInput.value.trim(),
+    };
+  }
+  if (action === "writing-draft") {
+    return {
+      action: action,
+      kind: aiWritingKindSelect.value,
+      topic: aiWritingTopicInput.value.trim(),
+      audience: aiWritingAudienceInput.value.trim(),
+      facts: aiWritingFactsInput.value.trim(),
+    };
+  }
+  if (action === "curriculum-match") {
+    plans = selectedAiPlans();
+    return { action: action, excerpts: selectedAiCurriculumExcerpts(), planContext: aiPlanContext(plans) };
+  }
+  return { action: action, plans: selectedAiPlans() };
+}
+
+function formatAiResult(action, result) {
+  var lines = [];
+  var i;
+  var item;
+  var activity;
+
+  if (action === "planner-week" || action === "adapt-week") {
+    aiPlannerFields.forEach(function (field) {
+      activity = result.activities && result.activities[field.key];
+      if (activity) {
+        lines.push(field.label + "\n" + activity.text + (activity.assessment ? "\nAssessment: " + activity.assessment : ""));
+      }
+    });
+    if (result.books && result.books.length) {
+      lines.push("Suggested books — verify title and author details\n" + result.books.map(function (book) {
+        return book.title + (book.author ? " — " + book.author : "");
+      }).join("\n"));
+    }
+    if (result.notes) {
+      lines.push("Notes\n" + result.notes);
+    }
+    return lines.join("\n\n");
+  }
+  if (action === "planner-field") {
+    return result.text + (result.assessment ? "\n\nSuggested assessment: " + result.assessment : "");
+  }
+  if (action === "activity-descriptor") {
+    return "Activities\n" + result.activities.join("\n") + "\n\nSkills\n" + result.skills.join("\n") + "\n\nLinks to Learning\n" + result.links.join("\n");
+  }
+  if (["writing-draft", "materials-list", "coverage-compare", "period-summary"].indexOf(action) !== -1) {
+    return result.title + "\n\n" + result.body;
+  }
+  if (action === "repeat-check") {
+    lines.push(result.notes || "");
+    if (result.repeatedActivities && result.repeatedActivities.length) {
+      lines.push("Repeated activities\n" + result.repeatedActivities.map(function (entry) {
+        return entry.text + "\n" + entry.occurrences.join("\n");
+      }).join("\n\n"));
+    }
+    if (result.repeatedBooks && result.repeatedBooks.length) {
+      lines.push("Repeated books\n" + result.repeatedBooks.map(function (entry) {
+        return entry.title + "\n" + entry.occurrences.join("\n");
+      }).join("\n\n"));
+    }
+    return lines.join("\n\n");
+  }
+  if (action === "curriculum-match") {
+    if (result.matches && result.matches.length) {
+      for (i = 0; i < result.matches.length; i += 1) {
+        item = result.matches[i];
+        lines.push(
+          (item.code || item.benchmarkCode || "Curriculum match") + "\n" +
+          (item.documentName || "Source") + " — " + (item.locator || "") + "\n" +
+          "Evidence: " + (item.excerpt || item.supportingExcerpt || "") + "\n" +
+          "Why it fits: " + (item.explanation || "")
+        );
+      }
+    } else {
+      lines.push("No curriculum matches were returned from the selected excerpts.");
+    }
+    if (result.unmatched && result.unmatched.length) {
+      lines.push("Not matched\n" + result.unmatched.map(function (entry) {
+        return (entry.code || "Curriculum item") + ": " + (entry.reason || "Could not verify this item in the selected source.");
+      }).join("\n"));
+    }
+    if (result.generalSuggestions && result.generalSuggestions.length) {
+      lines.push("General planning suggestions\n" + result.generalSuggestions.map(function (entry) {
+        return entry.skill + (entry.reason ? ": " + entry.reason : "");
+      }).join("\n"));
+    }
+    return lines.join("\n\n");
+  }
+  return JSON.stringify(result, null, 2);
+}
+
+function showAiResult(action, result) {
+  aiLastResult = { action: action, result: result };
+  aiResultOutput.value = formatAiResult(action, result);
+  aiResultField.hidden = false;
+  copyAiResultButton.hidden = false;
+  insertAiResultButton.hidden = !aiActionCanInsert(action);
+  if (aiActionCanInsert(action)) {
+    insertAiResultButton.textContent = action === "activity-descriptor" ? "Insert Into Activity Descriptor" : "Insert Reviewed Draft";
+  }
+}
+
+function clearAiResult() {
+  aiLastResult = null;
+  aiResultField.hidden = true;
+  aiResultOutput.value = "";
+  copyAiResultButton.hidden = true;
+  insertAiResultButton.hidden = true;
+}
+
+async function runAiAssistant() {
+  var action = currentAiAction();
+  var payload;
+  var response;
+  var data;
+
+  if (!authToken || !authUser) {
+    closeAiAssistantModal();
+    openAuthModal();
+    setAuthStatus("Sign in to use the AI Assistant.", "error");
+    return;
+  }
+  try {
+    payload = buildAiRequest(action);
+  } catch (error) {
+    setAiAssistantStatus(error.message || "Complete the required fields and try again.", "error");
+    return;
+  }
+
+  clearAiResult();
+  runAiAssistantButton.disabled = true;
+  setAiAssistantStatus(action === "repeat-check" ? "Checking selected plans..." : "Creating your draft...");
+  try {
+    response = await fetch(apiRoutes.aiAssistant, {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, aiAuthHeaders()),
+      body: JSON.stringify(payload),
+    });
+    data = await aiResponseJson(response);
+    if (!response.ok || !data.result) {
+      throw new Error(data.error || "Could not create an AI draft. Please try again.");
+    }
+    showAiResult(action, data.result);
+    setAiAssistantStatus("Draft ready. Review it before using or inserting it.", "success");
+  } catch (error) {
+    setAiAssistantStatus(error.message || "Could not create an AI draft. Please try again.", "error");
+  } finally {
+    runAiAssistantButton.disabled = false;
+  }
+}
+
+function insertAiResult() {
+  var action;
+  var result;
+  var books;
+
+  if (!aiLastResult) {
+    return;
+  }
+  action = aiLastResult.action;
+  result = aiLastResult.result;
+  if (action === "planner-week" || action === "adapt-week") {
+    aiPlannerFields.forEach(function (field) {
+      var activity = result.activities && result.activities[field.key];
+      if (activity) {
+        setFieldValue(field.key, "text", activity.text);
+        setFieldValue(field.key, "assessment", activity.assessment || "");
+      }
+    });
+    if (result.books && result.books.length) {
+      books = result.books.map(function (book) {
+        return book.title + (book.author ? " — " + book.author : "");
+      }).join("\n");
+      booksInput.value = books;
+    }
+    markPlannerDirty();
+    setPlannerStatus("Reviewed AI draft inserted. Please review and save this week when ready.", "success");
+    closeAiAssistantModal();
+    return;
+  }
+  if (action === "planner-field") {
+    setFieldValue(result.fieldKey, "text", result.text);
+    setFieldValue(result.fieldKey, "assessment", result.assessment || "");
+    markPlannerDirty();
+    setPlannerStatus("Reviewed AI activity inserted. Please review and save this week when ready.", "success");
+    closeAiAssistantModal();
+    return;
+  }
+  if (action === "activity-descriptor") {
+    renderSectionFields(activityFieldsContainer, result.activities || [], "Activity");
+    renderSectionFields(skillFieldsContainer, result.skills || [], "Skill");
+    renderSectionFields(linkFieldsContainer, result.links || [], "Link");
+    markActivityDirty();
+    showApp("activity-descriptor", true);
+    setActivityStatus("Reviewed AI draft inserted. Please review and save this Activity Descriptor when ready.", "success");
+    closeAiAssistantModal();
+  }
+}
+
+function fallbackCopyAiResult() {
+  aiResultOutput.focus();
+  aiResultOutput.select();
+  try {
+    document.execCommand("copy");
+    setAiAssistantStatus("Draft copied. Review it before using it.", "success");
+  } catch (error) {
+    setAiAssistantStatus("Select and copy the draft manually.", "error");
+  }
+}
+
+function copyAiResult() {
+  if (!aiResultOutput || !aiResultOutput.value) {
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(aiResultOutput.value)
+      .then(function () { setAiAssistantStatus("Draft copied. Review it before using it.", "success"); })
+      .catch(fallbackCopyAiResult);
+    return;
+  }
+  fallbackCopyAiResult();
+}
+
+function openAiAssistant(sourceButton) {
+  if (!authToken || !authUser) {
+    aiAssistantReturnFocus = sourceButton || null;
+    openAuthModal();
+    setAuthStatus("Sign in to use the AI Assistant.", "error");
+    return;
+  }
+  aiAssistantReturnFocus = sourceButton || null;
+  clearAiResult();
+  if (themeInput && themeInput.value.trim()) {
+    aiThemeInput.value = themeInput.value.trim();
+  }
+  setAiAssistantStatus("");
+  renderAiPlanSelection();
+  renderAiCurriculumSources();
+  updateAiActionForm();
+  aiAssistantModal.hidden = false;
+  aiActionSelect.focus();
+  refreshSavedWeeksDropdown().then(renderAiPlanSelection);
+}
+
+function closeAiAssistantModal() {
+  if (!aiAssistantModal || aiAssistantModal.hidden) {
+    return;
+  }
+  aiAssistantModal.hidden = true;
+  if (aiAssistantReturnFocus && aiAssistantReturnFocus.focus) {
+    aiAssistantReturnFocus.focus();
+  }
+}
+
+function initializeAiAssistant() {
+  if (!aiAssistantModal) {
+    return;
+  }
+  initializeAiPlannerFields();
+  updateAiActionForm();
+  if (openPlannerAssistantButton) {
+    openPlannerAssistantButton.addEventListener("click", function () { openAiAssistant(openPlannerAssistantButton); });
+  }
+  if (openActivityAssistantButton) {
+    openActivityAssistantButton.addEventListener("click", function () { openAiAssistant(openActivityAssistantButton); });
+  }
+  if (closeAiAssistantModalButton) {
+    closeAiAssistantModalButton.addEventListener("click", closeAiAssistantModal);
+  }
+  aiAssistantModal.addEventListener("click", function (event) {
+    if (event.target === aiAssistantModal) {
+      closeAiAssistantModal();
+    }
+  });
+  aiActionSelect.addEventListener("change", function () {
+    clearAiResult();
+    updateAiActionForm();
+  });
+  runAiAssistantButton.addEventListener("click", runAiAssistant);
+  insertAiResultButton.addEventListener("click", insertAiResult);
+  copyAiResultButton.addEventListener("click", copyAiResult);
+  if (addAiCurriculumTextButton) {
+    addAiCurriculumTextButton.addEventListener("click", function () {
+      try {
+        addPastedAiCurriculum();
+      } catch (error) {
+        setAiAssistantStatus(error.message || "Could not add the pasted curriculum text.", "error");
+      }
+    });
+  }
+  if (aiCurriculumFileInput) {
+    aiCurriculumFileInput.addEventListener("change", uploadAiCurriculumFile);
+  }
+  if (aiPlanSelection) {
+    aiPlanSelection.addEventListener("change", function (event) {
+      var selected = aiPlanSelection.querySelectorAll("input[data-ai-plan-index]:checked");
+      if (event.target.checked && selected.length > 8) {
+        event.target.checked = false;
+        setAiAssistantStatus("Select no more than eight weeks at a time.", "error");
+      }
+    });
+  }
+  if (aiCurriculumSources) {
+    aiCurriculumSources.addEventListener("change", function (event) {
+      var selected = aiCurriculumSources.querySelectorAll("input[data-ai-document-index]:checked");
+      if (event.target.checked && selected.length > 12) {
+        event.target.checked = false;
+        setAiAssistantStatus("Select no more than 12 curriculum excerpts at a time.", "error");
+      }
+    });
+  }
+}
+
 function initializePlanner() {
   initializeAppTabs();
   initializeActivityDescriptor();
+  initializeAiAssistant();
   checkAuth();
   renderYearOptions();
   currentYearLabel.textContent = String(selectedYear());
@@ -3188,7 +3902,9 @@ function initializePlanner() {
     if (event.key !== "Escape") {
       return;
     }
-    if (authModal && !authModal.hidden) {
+    if (aiAssistantModal && !aiAssistantModal.hidden) {
+      closeAiAssistantModal();
+    } else if (authModal && !authModal.hidden) {
       closeAuthModal();
     } else if (databaseModal && !databaseModal.hidden) {
       closeDatabaseModal();

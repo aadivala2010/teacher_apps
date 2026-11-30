@@ -28,6 +28,7 @@ import grid_pdf
 import table_app
 import supabase_sync
 import activity_descriptor_pdf
+import ai_assistant
 
 
 ROOT = Path(__file__).resolve().parent / "public"
@@ -151,6 +152,12 @@ class TeacherToolsHandler(SimpleHTTPRequestHandler):
             except Exception as exc:
                 self.send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
+        if route == "ai-assistant":
+            self.handle_ai_assistant()
+            return
+        if route == "curriculum-extract":
+            self.handle_curriculum_extract()
+            return
         if route == "auth-signup":
             try:
                 self.handle_auth_signup()
@@ -232,6 +239,8 @@ class TeacherToolsHandler(SimpleHTTPRequestHandler):
         if route in {
             "book-theme-finder",
             "lesson-plan-copier",
+            "ai-assistant",
+            "curriculum-extract",
             "grid-pdf",
             "activity-descriptor-export",
             "planner-save",
@@ -642,6 +651,57 @@ class TeacherToolsHandler(SimpleHTTPRequestHandler):
         if auth.startswith("Bearer "):
             return auth[7:]
         return ""
+
+    def _send_ai_error(self, exc: Exception) -> None:
+        if isinstance(exc, ai_assistant.AIAuthError):
+            self.send_json({"error": str(exc)}, HTTPStatus.UNAUTHORIZED)
+            return
+        if isinstance(exc, ai_assistant.AIForbiddenError):
+            self.send_json({"error": str(exc)}, HTTPStatus.FORBIDDEN)
+            return
+        if isinstance(exc, ai_assistant.AIValidationError):
+            self.send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+        if isinstance(exc, ai_assistant.AIProviderError):
+            self.send_json({"error": str(exc)}, HTTPStatus.BAD_GATEWAY)
+            return
+        raise exc
+
+    def handle_ai_assistant(self) -> None:
+        try:
+            payload = self.read_json_body(ai_assistant.MAX_REQUEST_BYTES)
+            result = ai_assistant.handle_request(payload, self._get_auth_token())
+        except (
+            ai_assistant.AIAuthError,
+            ai_assistant.AIForbiddenError,
+            ai_assistant.AIValidationError,
+            ai_assistant.AIProviderError,
+        ) as exc:
+            self._send_ai_error(exc)
+            return
+        self.send_json(result)
+
+    def handle_curriculum_extract(self) -> None:
+        try:
+            ai_assistant.authorize(self._get_auth_token())
+            _fields, files = self.parse_multipart_body(max_bytes=ai_assistant.MAX_CURRICULUM_BYTES + 512 * 1024)
+            upload = files.get("file")
+            if not upload:
+                raise ai_assistant.AIValidationError("Choose a curriculum PDF or DOCX file.")
+            document = ai_assistant.extract_document(
+                upload.get("filename"),
+                bytes(upload.get("content") or b""),
+                str(upload.get("mimeType") or ""),
+            )
+        except (
+            ai_assistant.AIAuthError,
+            ai_assistant.AIForbiddenError,
+            ai_assistant.AIValidationError,
+            ai_assistant.AIProviderError,
+        ) as exc:
+            self._send_ai_error(exc)
+            return
+        self.send_json({"document": document})
 
     def handle_auth_signup(self) -> None:
         data = self._read_body_json()

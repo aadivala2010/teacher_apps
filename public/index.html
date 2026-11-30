@@ -127,6 +127,7 @@
             <select id="copyFromWeekSelect" class="primary-button" aria-label="Copy Data From Week">
               <option value="">Copy Data From Week</option>
             </select>
+            <button id="openPlannerAssistantButton" class="primary-button" type="button">AI Assistant</button>
             <button id="savePlanButton" class="primary-button accent" type="button">Save Data</button>
             <button id="clearWeekButton" class="secondary-button" type="button">Clear This Week</button>
             <button id="applyCurrentTemplateButton" class="secondary-button" type="button">Apply Data to Template</button>
@@ -193,6 +194,7 @@
                   <select id="copyFromActivitySelect" class="primary-button" aria-label="Copy Data From Date">
                     <option value="">Copy Data From Date</option>
                   </select>
+                  <button id="openActivityAssistantButton" class="primary-button" type="button">AI Assistant</button>
                   <button id="saveActivityButton" class="primary-button accent" type="button">Save Data</button>
                   <button id="clearActivityButton" class="secondary-button" type="button">Clear This Date</button>
                   <button id="applyActivityTemplateButton" class="secondary-button" type="button">Apply Data to Template</button>
@@ -460,7 +462,146 @@
       </section>
     </div>
 
-    <script src="script.js?v=31"></script>
+    <div id="aiAssistantModal" class="modal-backdrop" hidden>
+      <section class="modal-panel ai-assistant-modal" role="dialog" aria-modal="true" aria-labelledby="aiAssistantModalTitle" aria-describedby="aiAssistantReviewNote">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">Teacher AI Assistant</p>
+            <h2 id="aiAssistantModalTitle">Create a teacher draft</h2>
+          </div>
+          <button id="closeAiAssistantModalButton" class="icon-button" type="button" aria-label="Close AI Assistant">&times;</button>
+        </div>
+
+        <div class="ai-assistant-content">
+          <p id="aiAssistantReviewNote" class="ai-review-note">AI drafts are suggestions. Review them for accuracy, safety, and fit before using or inserting anything.</p>
+
+          <label class="field">
+            <span>What would you like help with?</span>
+            <select id="aiActionSelect">
+              <option value="planner-week">Create a complete weekly lesson plan</option>
+              <option value="planner-field">Create or improve one classroom activity</option>
+              <option value="adapt-week">Adapt selected weeks for a new theme or need</option>
+              <option value="activity-descriptor">Create an Activity Descriptor from this week's plan</option>
+              <option value="writing-draft">Draft classroom writing</option>
+              <option value="materials-list">Create a materials list from saved weeks</option>
+              <option value="coverage-compare">Compare planned coverage across saved weeks</option>
+              <option value="period-summary">Summarize a teaching period</option>
+              <option value="repeat-check">Find exact repeated activities or books</option>
+              <option value="curriculum-match">Match the current plan to curriculum excerpts</option>
+            </select>
+          </label>
+          <p id="aiActionHelp" class="field-help"></p>
+
+          <div class="ai-option" data-ai-actions="planner-week planner-field adapt-week">
+            <label class="field">
+              <span>Theme</span>
+              <input id="aiThemeInput" type="text" maxlength="160" placeholder="For example: Community Helpers" />
+            </label>
+            <label class="field">
+              <span>Classroom needs or constraints <small>(optional)</small></span>
+              <textarea id="aiConstraintsInput" rows="3" maxlength="1200" placeholder="For example: indoor only, limited paint, multilingual learners"></textarea>
+            </label>
+          </div>
+
+          <label class="field ai-option" data-ai-actions="planner-field">
+            <span>Lesson-plan field</span>
+            <select id="aiPlannerFieldSelect"></select>
+          </label>
+
+          <div class="ai-option" data-ai-actions="activity-descriptor">
+            <label class="field">
+              <span>Weekday to describe</span>
+              <select id="aiActivityDaySelect">
+                <option value="monday">Monday</option>
+                <option value="tuesday">Tuesday</option>
+                <option value="wednesday">Wednesday</option>
+                <option value="thursday">Thursday</option>
+                <option value="friday">Friday</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Class-level notes <small>(optional)</small></span>
+              <textarea id="aiActivityNotesInput" rows="3" maxlength="1200" placeholder="Add only class-level notes. Do not add student-identifying details."></textarea>
+            </label>
+          </div>
+
+          <div class="ai-option" data-ai-actions="writing-draft">
+            <label class="field">
+              <span>Draft type</span>
+              <select id="aiWritingKindSelect">
+                <option value="newsletter">Classroom newsletter</option>
+                <option value="conference-guide">Conference guide template</option>
+                <option value="teacher-bio">Teacher bio</option>
+                <option value="welcome-note">Welcome note</option>
+                <option value="classroom-jobs">Classroom jobs</option>
+                <option value="routines">Classroom routines</option>
+                <option value="co-teacher-notes">Co-teacher notes</option>
+                <option value="snack-list">Snack list</option>
+                <option value="supply-list">Supply list</option>
+                <option value="read-aloud-questions">Read-aloud questions</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Topic or purpose <small>(optional)</small></span>
+              <input id="aiWritingTopicInput" type="text" maxlength="300" />
+            </label>
+            <label class="field">
+              <span>Audience <small>(optional)</small></span>
+              <input id="aiWritingAudienceInput" type="text" maxlength="200" placeholder="Families and classroom staff" />
+            </label>
+            <label class="field">
+              <span>Teacher-supplied facts or notes</span>
+              <textarea id="aiWritingFactsInput" rows="4" maxlength="4000" placeholder="Add only the facts you want included. Do not add student-identifying details."></textarea>
+            </label>
+          </div>
+
+          <div class="ai-option" data-ai-actions="adapt-week materials-list coverage-compare period-summary repeat-check curriculum-match">
+            <div class="ai-section-heading">
+              <span>Plans to use</span>
+              <small>Select up to eight saved weeks. The current week is included first.</small>
+            </div>
+            <div id="aiPlanSelection" class="ai-selection-list" aria-live="polite"></div>
+          </div>
+
+          <div class="ai-option" data-ai-actions="curriculum-match">
+            <div class="ai-section-heading">
+              <span>Curriculum excerpts</span>
+              <small>Upload a text-based PDF/DOCX or paste excerpts. These sources stay in this browser until you request a match.</small>
+            </div>
+            <label class="field">
+              <span>Upload curriculum file</span>
+              <input id="aiCurriculumFileInput" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+            </label>
+            <div class="ai-curriculum-paste">
+              <label class="field">
+                <span>Document name for pasted text</span>
+                <input id="aiCurriculumNameInput" type="text" maxlength="240" placeholder="For example: State Pre-K Standards" />
+              </label>
+              <label class="field">
+                <span>Paste curriculum text</span>
+                <textarea id="aiCurriculumTextInput" rows="4" maxlength="20000" placeholder="Paste the relevant standards or benchmark text."></textarea>
+              </label>
+              <button id="addAiCurriculumTextButton" class="secondary-button" type="button">Add Pasted Text</button>
+            </div>
+            <div id="aiCurriculumSources" class="ai-selection-list" aria-live="polite"></div>
+          </div>
+
+          <p id="aiAssistantStatus" class="status-text" role="status" aria-live="polite"></p>
+          <label id="aiResultField" class="field ai-result-field" hidden>
+            <span>Draft to review</span>
+            <textarea id="aiResultOutput" rows="12" readonly></textarea>
+          </label>
+        </div>
+
+        <div class="modal-actions">
+          <button id="copyAiResultButton" class="secondary-button" type="button" hidden>Copy Draft</button>
+          <button id="insertAiResultButton" class="primary-button accent" type="button" hidden>Insert Reviewed Draft</button>
+          <button id="runAiAssistantButton" class="primary-button" type="button">Create Draft</button>
+        </div>
+      </section>
+    </div>
+
+    <script src="script.js?v=32"></script>
     <script src="autofit.js?v=2"></script>
     <script src="vendor/pdf-lib-1.17.1.min.js" defer></script>
     <script src="face-circle.js?v=3" defer></script>

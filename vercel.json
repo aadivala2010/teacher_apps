@@ -19,6 +19,14 @@
       "destination": "/api/index?route=lesson-plan-copier"
     },
     {
+      "source": "/api/ai-assistant",
+      "destination": "/api/index?route=ai-assistant"
+    },
+    {
+      "source": "/api/curriculum-extract",
+      "destination": "/api/index?route=curriculum-extract"
+    },
+    {
       "source": "/api/grid-pdf",
       "destination": "/api/index?route=grid-pdf"
     },

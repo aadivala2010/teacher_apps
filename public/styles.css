@@ -1228,6 +1228,109 @@ select.primary-button option {
   gap: 10px;
 }
 
+.ai-assistant-modal {
+  width: min(760px, 100%);
+}
+
+.ai-assistant-content {
+  display: grid;
+  gap: 14px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.ai-review-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--indigo-soft);
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.ai-option {
+  display: grid;
+  gap: 12px;
+}
+
+.ai-option[hidden] {
+  display: none;
+}
+
+.ai-section-heading {
+  display: grid;
+  gap: 3px;
+}
+
+.ai-section-heading span {
+  font-weight: 600;
+}
+
+.ai-section-heading small,
+.field-help {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.field-help {
+  margin: -6px 0 0;
+}
+
+.ai-selection-list {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 2px 4px 2px 0;
+}
+
+.ai-selection-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.ai-selection-row input {
+  margin-top: 3px;
+}
+
+.ai-selection-row strong,
+.ai-selection-row small {
+  display: block;
+}
+
+.ai-selection-row small {
+  margin-top: 3px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.ai-curriculum-paste {
+  display: grid;
+  gap: 12px;
+}
+
+.ai-result-field textarea {
+  min-height: 220px;
+  resize: vertical;
+}
+
+.ai-assistant-modal .primary-button,
+.ai-assistant-modal .secondary-button {
+  min-height: 44px;
+}
+
+.ai-assistant-modal :focus-visible {
+  outline: 3px solid var(--indigo);
+  outline-offset: 2px;
+}
+
 .activity-fields-section {
   margin-top: 16px;
 }
@@ -1360,6 +1463,19 @@ select.primary-button option {
 
   .field-wide {
     grid-column: span 1;
+  }
+
+  .ai-assistant-modal {
+    max-height: calc(100vh - 20px);
+    padding: 16px;
+  }
+
+  .ai-assistant-modal .modal-actions {
+    justify-content: stretch;
+  }
+
+  .ai-assistant-modal .modal-actions button {
+    flex: 1 1 100%;
   }
 
   .hero-band,
