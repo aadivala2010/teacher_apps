@@ -976,8 +976,20 @@ def call_gemini(prompt: str, schema: dict, max_tokens: int, action: str = "") ->
     try:
         with urlopen(request, timeout=PROVIDER_TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except HTTPError:
-        raise AIProviderError("The AI service could not complete the request. Please try again.") from None
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            raise AIProviderError(
+                "The Gemini API key was rejected. Check GEMINI_API_KEY in the server environment, then redeploy."
+            ) from None
+        if exc.code == 429:
+            raise AIProviderError(
+                "The AI service is temporarily at its usage limit. Please wait a moment and try again."
+            ) from None
+        if exc.code >= 500:
+            raise AIProviderError("The AI service is temporarily unavailable. Please try again shortly.") from None
+        raise AIProviderError(
+            "The AI service could not complete the request. Check the server's Gemini configuration and try again."
+        ) from None
     except (URLError, TimeoutError, OSError):
         raise AIProviderError("The AI service took too long to respond. Please try again.") from None
     except (ValueError, json.JSONDecodeError):

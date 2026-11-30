@@ -540,6 +540,11 @@ function closeAuthModal() {
   authModal.hidden = true;
 }
 
+function setAuthStatus(message, kind) {
+  authStatus.textContent = message || "";
+  authStatus.className = "status-text" + (kind ? " " + kind : "");
+}
+
 async function handleAuthSignIn() {
   var email = authEmailInput.value.trim();
   var password = authPasswordInput.value;
